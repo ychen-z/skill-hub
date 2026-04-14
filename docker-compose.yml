@@ -1,0 +1,22 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: skillsops-mysql
+    environment:
+      # 示例密码仅用于模版演示，请在自己的实现方案中考虑安全设计
+      MYSQL_ROOT_PASSWORD: **********
+      MYSQL_DATABASE: skillsops_db
+      MYSQL_CHARSET: utf8mb4
+      MYSQL_COLLATION: utf8mb4_general_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - skillsops-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  skillsops-mysql-data:
