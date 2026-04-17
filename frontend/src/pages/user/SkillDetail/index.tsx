@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   Row,
@@ -12,19 +13,26 @@ import {
   message,
   Descriptions,
   List,
+  Rate,
+  Input,
+  Divider,
+  Empty,
 } from 'antd'
 import {
   DownloadOutlined,
   StarFilled,
   LinkOutlined,
   FileTextOutlined,
+  UserOutlined,
 } from '@ant-design/icons'
 import { useRequest } from 'ahooks'
 import { getSkillDetail, getVersions, installSkill, getMyInstalled } from '../../../api/skills'
+import { getReviews, submitReview } from '../../../api/reviews'
 import { isLoggedIn } from '../../../utils/auth'
 import type { Skill, SkillVersion, ApiResponse } from '../../../types'
 
 const { Title, Text, Paragraph } = Typography
+const { TextArea } = Input
 
 const statusMap: Record<string, { color: string; label: string }> = {
   draft: { color: 'default', label: '草稿' },
@@ -34,10 +42,24 @@ const statusMap: Record<string, { color: string; label: string }> = {
   unpublished: { color: 'red', label: '已下架' },
 }
 
+interface ReviewItem {
+  id: number
+  user_id: number
+  username: string
+  skill_id: number
+  rating: number
+  comment: string | null
+  created_at: string
+  updated_at: string
+}
+
 const SkillDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const skillId = Number(id)
+
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState('')
 
   const {
     data: detailData,
@@ -56,30 +78,50 @@ const SkillDetailPage: React.FC = () => {
     ready: isLoggedIn(),
   })
 
-  const { run: doInstall, loading: installLoading } = useRequest(
-    () => installSkill(skillId),
+  const { data: reviewsData, refresh: refreshReviews } = useRequest(() => getReviews(skillId), {
+    ready: !!skillId,
+  })
+
+  const { run: doInstall, loading: installLoading } = useRequest(() => installSkill(skillId), {
+    manual: true,
+    onSuccess: () => {
+      message.success('安装成功')
+      refreshDetail()
+    },
+    onError: (err) => {
+      const msg =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || '安装失败'
+      message.error(msg)
+    },
+  })
+
+  const { run: doSubmitReview, loading: submitLoading } = useRequest(
+    () => submitReview(skillId, { rating: reviewRating, comment: reviewComment || undefined }),
     {
       manual: true,
       onSuccess: () => {
-        message.success('安装成功')
+        message.success('评价提交成功')
+        setReviewComment('')
+        refreshReviews()
         refreshDetail()
       },
       onError: (err) => {
         const msg =
-          (err as { response?: { data?: { message?: string } } })?.response?.data
-            ?.message || '安装失败'
+          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+          '评价提交失败'
         message.error(msg)
       },
-    },
+    }
   )
 
   const skill: Skill | undefined = (detailData?.data as ApiResponse<Skill>)?.data
-  const versions: SkillVersion[] =
-    (versionsData?.data as ApiResponse<SkillVersion[]>)?.data ?? []
+  const versions: SkillVersion[] = (versionsData?.data as ApiResponse<SkillVersion[]>)?.data ?? []
 
   const installedSkills: { skill_id: number }[] =
     (installedData?.data as ApiResponse<{ skill_id: number }[]>)?.data ?? []
   const isInstalled = installedSkills.some((item) => item.skill_id === skillId)
+
+  const reviews: ReviewItem[] = (reviewsData?.data as ApiResponse<ReviewItem[]>)?.data ?? []
 
   if (detailLoading) {
     return (
@@ -143,15 +185,9 @@ const SkillDetailPage: React.FC = () => {
               <Descriptions.Item label="分类">
                 <Tag color="blue">{skill.category_name ?? '-'}</Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="作者">
-                {skill.author_name ?? '-'}
-              </Descriptions.Item>
-              <Descriptions.Item label="当前版本">
-                {skill.current_version ?? '-'}
-              </Descriptions.Item>
-              <Descriptions.Item label="安装量">
-                {skill.install_count}
-              </Descriptions.Item>
+              <Descriptions.Item label="作者">{skill.author_name ?? '-'}</Descriptions.Item>
+              <Descriptions.Item label="当前版本">{skill.current_version ?? '-'}</Descriptions.Item>
+              <Descriptions.Item label="安装量">{skill.install_count}</Descriptions.Item>
               <Descriptions.Item label="评分">
                 <Space size={4}>
                   <StarFilled style={{ color: '#fadb14' }} />
@@ -184,6 +220,96 @@ const SkillDetailPage: React.FC = () => {
                   </Button>
                 )}
               </Space>
+            )}
+          </Card>
+
+          {/* Reviews Section */}
+          <Card
+            title={`用户评价 (${reviews.length})`}
+            style={{
+              borderRadius: 12,
+              boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+              marginBottom: 24,
+            }}
+          >
+            {/* Submit review form - only if logged in and installed */}
+            {isLoggedIn() && isInstalled && (
+              <>
+                <div style={{ marginBottom: 16 }}>
+                  <Text strong style={{ display: 'block', marginBottom: 8 }}>
+                    提交评价
+                  </Text>
+                  <Space direction="vertical" style={{ width: '100%' }} size={12}>
+                    <div>
+                      <Text type="secondary" style={{ marginRight: 8 }}>
+                        评分：
+                      </Text>
+                      <Rate value={reviewRating} onChange={setReviewRating} />
+                    </div>
+                    <TextArea
+                      rows={3}
+                      placeholder="写下你的评价..."
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      maxLength={500}
+                      showCount
+                    />
+                    <Button type="primary" loading={submitLoading} onClick={doSubmitReview}>
+                      提交评价
+                    </Button>
+                  </Space>
+                </div>
+                <Divider />
+              </>
+            )}
+
+            {isLoggedIn() && !isInstalled && (
+              <div style={{ marginBottom: 16 }}>
+                <Text type="secondary">安装此 Skill 后即可提交评价</Text>
+                <Divider />
+              </div>
+            )}
+
+            {/* Reviews list */}
+            {reviews.length === 0 ? (
+              <Empty description="暂无评价" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : (
+              <List
+                dataSource={reviews}
+                renderItem={(item) => (
+                  <List.Item>
+                    <List.Item.Meta
+                      avatar={
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: '50%',
+                            background: '#1677ff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#fff',
+                            fontSize: 14,
+                          }}
+                        >
+                          <UserOutlined />
+                        </div>
+                      }
+                      title={
+                        <Space>
+                          <Text strong>{item.username}</Text>
+                          <Rate disabled value={item.rating} style={{ fontSize: 14 }} />
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {item.created_at?.slice(0, 10)}
+                          </Text>
+                        </Space>
+                      }
+                      description={item.comment || '未填写评价内容'}
+                    />
+                  </List.Item>
+                )}
+              />
             )}
           </Card>
 
@@ -231,13 +357,7 @@ const SkillDetailPage: React.FC = () => {
           >
             {isLoggedIn() ? (
               isInstalled ? (
-                <Button
-                  type="primary"
-                  size="large"
-                  block
-                  disabled
-                  icon={<DownloadOutlined />}
-                >
+                <Button type="primary" size="large" block disabled icon={<DownloadOutlined />}>
                   已安装 ✓
                 </Button>
               ) : (
@@ -267,9 +387,7 @@ const SkillDetailPage: React.FC = () => {
             <div style={{ marginTop: 24 }}>
               <Row gutter={16}>
                 <Col span={12} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 24, fontWeight: 600 }}>
-                    {skill.install_count}
-                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 600 }}>{skill.install_count}</div>
                   <Text type="secondary">安装量</Text>
                 </Col>
                 <Col span={12} style={{ textAlign: 'center' }}>
