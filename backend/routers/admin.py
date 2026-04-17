@@ -1,10 +1,13 @@
-"""管理员路由：审核管理 + Skill 列表 + 下架"""
+"""管理员路由：审核管理 + Skill 列表 + 下架 + 运营统计"""
+
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func as sql_func, cast, Date
 
 from database import get_db
-from models import Skill, User
+from models import Skill, User, Installation, Review
 from schemas import RejectRequest
 from auth import require_admin
 
@@ -99,6 +102,75 @@ def get_all_skills(
     return {
         "success": True,
         "data": [_skill_to_dict(s) for s in skills],
+    }
+
+
+@router.get("/stats")
+def get_stats(
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """运营统计：概览 + Top10 热门 + 安装趋势"""
+
+    # ===== Overview =====
+    total_skills = db.query(sql_func.count(Skill.id)).scalar() or 0
+    total_installations = db.query(sql_func.count(Installation.id)).scalar() or 0
+    total_authors = db.query(sql_func.count(sql_func.distinct(Skill.author_id))).scalar() or 0
+    total_reviews = db.query(sql_func.count(Review.id)).scalar() or 0
+    pending_count = db.query(sql_func.count(Skill.id)).filter(Skill.status == "pending").scalar() or 0
+
+    # ===== Top 10 热门 Skill =====
+    top_skills_orm = (
+        db.query(Skill)
+        .options(selectinload(Skill.author))
+        .order_by(Skill.install_count.desc())
+        .limit(10)
+        .all()
+    )
+    top_skills = [
+        {
+            "id": s.id,
+            "name": s.name,
+            "author_name": s.author.username if s.author else "-",
+            "install_count": s.install_count,
+            "avg_rating": round(float(s.avg_rating or 0), 1),
+        }
+        for s in top_skills_orm
+    ]
+
+    # ===== 安装趋势（近 7 天）=====
+    seven_days_ago = datetime.now() - timedelta(days=6)
+    trend_rows = (
+        db.query(
+            cast(Installation.created_at, Date).label("date"),
+            sql_func.count(Installation.id).label("count"),
+        )
+        .filter(Installation.created_at >= seven_days_ago.date())
+        .group_by(cast(Installation.created_at, Date))
+        .order_by(cast(Installation.created_at, Date))
+        .all()
+    )
+
+    # 补齐无数据的日期为 0
+    trend_map = {str(row.date): row.count for row in trend_rows}
+    install_trend = []
+    for i in range(7):
+        d = (seven_days_ago + timedelta(days=i)).strftime("%Y-%m-%d")
+        install_trend.append({"date": d, "count": trend_map.get(d, 0)})
+
+    return {
+        "success": True,
+        "data": {
+            "overview": {
+                "total_skills": total_skills,
+                "total_installations": total_installations,
+                "total_authors": total_authors,
+                "total_reviews": total_reviews,
+                "pending_count": pending_count,
+            },
+            "top_skills": top_skills,
+            "install_trend": install_trend,
+        },
     }
 
 

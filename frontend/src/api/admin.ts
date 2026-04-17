@@ -32,3 +32,8 @@ export const updateCategory = (
 
 // 删除分类
 export const deleteCategory = (id: number) => request.delete(`/v1/categories/${id}`)
+
+// ===== 运营统计 =====
+
+// 运营统计数据
+export const getStats = () => request.get('/v1/admin/stats')
