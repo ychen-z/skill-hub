@@ -1,7 +1,7 @@
 """评价路由：评价列表 + 提交/修改评价（UPSERT）"""
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func as sql_func
 
 from database import get_db
@@ -21,6 +21,7 @@ def get_reviews(skill_id: int, db: Session = Depends(get_db)):
 
     reviews = (
         db.query(Review)
+        .options(joinedload(Review.user))
         .filter(Review.skill_id == skill_id)
         .order_by(Review.created_at.desc())
         .all()
@@ -28,11 +29,10 @@ def get_reviews(skill_id: int, db: Session = Depends(get_db)):
 
     result = []
     for r in reviews:
-        user = db.query(User).filter(User.id == r.user_id).first()
         result.append({
             "id": r.id,
             "user_id": r.user_id,
-            "username": user.username if user else "未知用户",
+            "username": r.user.username if r.user else "未知用户",
             "skill_id": r.skill_id,
             "rating": r.rating,
             "comment": r.comment,
@@ -50,11 +50,15 @@ def submit_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """提交/修改评价（UPSERT）：需认证 + 已安装校验"""
+    """提交/修改评价（UPSERT）：需认证 + 已安装校验 + 禁止自评"""
     # 检查 Skill 存在
     skill = db.query(Skill).filter(Skill.id == skill_id).first()
     if not skill:
         raise HTTPException(status_code=404, detail="Skill 不存在")
+
+    # 禁止作者自评
+    if skill.author_id == current_user.id:
+        raise HTTPException(status_code=400, detail="不能评价自己发布的 Skill")
 
     # 检查是否已安装
     installation = (

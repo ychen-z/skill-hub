@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   Row,
@@ -61,6 +61,15 @@ const SkillDetailPage: React.FC = () => {
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
 
+  // 获取当前用户 ID
+  const currentUserId = useMemo(() => {
+    try {
+      const userStr = localStorage.getItem('user')
+      if (userStr) return JSON.parse(userStr).id as number
+    } catch {}
+    return null
+  }, [])
+
   const {
     data: detailData,
     loading: detailLoading,
@@ -122,6 +131,22 @@ const SkillDetailPage: React.FC = () => {
   const isInstalled = installedSkills.some((item) => item.skill_id === skillId)
 
   const reviews: ReviewItem[] = (reviewsData?.data as ApiResponse<ReviewItem[]>)?.data ?? []
+
+  // 识别当前用户已有评价并回显
+  const myReview = useMemo(
+    () => (currentUserId ? reviews.find((r) => r.user_id === currentUserId) : null),
+    [reviews, currentUserId]
+  )
+
+  useEffect(() => {
+    if (myReview) {
+      setReviewRating(myReview.rating)
+      setReviewComment(myReview.comment || '')
+    }
+  }, [myReview])
+
+  // 是否是作者本人
+  const isAuthor = !!(skill && currentUserId && skill.author_id === currentUserId)
 
   if (detailLoading) {
     return (
@@ -232,12 +257,12 @@ const SkillDetailPage: React.FC = () => {
               marginBottom: 24,
             }}
           >
-            {/* Submit review form - only if logged in and installed */}
-            {isLoggedIn() && isInstalled && (
+            {/* Submit review form - only if logged in, installed, and not author */}
+            {isLoggedIn() && isInstalled && !isAuthor && (
               <>
                 <div style={{ marginBottom: 16 }}>
                   <Text strong style={{ display: 'block', marginBottom: 8 }}>
-                    提交评价
+                    {myReview ? '修改评价' : '提交评价'}
                   </Text>
                   <Space direction="vertical" style={{ width: '100%' }} size={12}>
                     <div>
@@ -255,7 +280,7 @@ const SkillDetailPage: React.FC = () => {
                       showCount
                     />
                     <Button type="primary" loading={submitLoading} onClick={doSubmitReview}>
-                      提交评价
+                      {myReview ? '修改评价' : '提交评价'}
                     </Button>
                   </Space>
                 </div>
@@ -263,7 +288,14 @@ const SkillDetailPage: React.FC = () => {
               </>
             )}
 
-            {isLoggedIn() && !isInstalled && (
+            {isLoggedIn() && isAuthor && (
+              <div style={{ marginBottom: 16 }}>
+                <Text type="secondary">作者无法评价自己的 Skill</Text>
+                <Divider />
+              </div>
+            )}
+
+            {isLoggedIn() && !isInstalled && !isAuthor && (
               <div style={{ marginBottom: 16 }}>
                 <Text type="secondary">安装此 Skill 后即可提交评价</Text>
                 <Divider />
