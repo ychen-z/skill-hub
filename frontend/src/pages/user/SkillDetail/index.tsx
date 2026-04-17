@@ -28,7 +28,7 @@ import {
 import { useRequest } from 'ahooks'
 import { getSkillDetail, getVersions, installSkill, getMyInstalled } from '../../../api/skills'
 import { getReviews, submitReview } from '../../../api/reviews'
-import { isLoggedIn } from '../../../utils/auth'
+import { isLoggedIn, getUser } from '../../../utils/auth'
 import type { Skill, SkillVersion, ApiResponse } from '../../../types'
 
 const { Title, Text, Paragraph } = Typography
@@ -63,11 +63,8 @@ const SkillDetailPage: React.FC = () => {
 
   // 获取当前用户 ID
   const currentUserId = useMemo(() => {
-    try {
-      const userStr = localStorage.getItem('user')
-      if (userStr) return JSON.parse(userStr).id as number
-    } catch {}
-    return null
+    const u = getUser()
+    return u?.id ?? null
   }, [])
 
   const {
@@ -127,9 +124,9 @@ const SkillDetailPage: React.FC = () => {
   const skill: Skill | undefined = (detailData?.data as ApiResponse<Skill>)?.data
   const versions: SkillVersion[] = (versionsData?.data as ApiResponse<SkillVersion[]>)?.data ?? []
 
-  const installedSkills: { skill_id: number }[] =
-    (installedData?.data as ApiResponse<{ skill_id: number }[]>)?.data ?? []
-  const isInstalled = installedSkills.some((item) => item.skill_id === skillId)
+  const installedSkills: { id: number }[] =
+    (installedData?.data as ApiResponse<{ id: number }[]>)?.data ?? []
+  const isInstalled = installedSkills.some((item) => item.id === skillId)
 
   const reviews: ReviewItem[] = (reviewsData?.data as ApiResponse<ReviewItem[]>)?.data ?? []
 
