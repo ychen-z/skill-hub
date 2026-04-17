@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.openapi.utils import get_openapi
-from routers import auth
+from routers import auth, skills, categories
 import os
 
 app = FastAPI(
@@ -24,6 +24,8 @@ app.add_middleware(
 
 # ===== 注册路由 =====
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["认证"])
+app.include_router(skills.router, prefix="/api/v1/skills", tags=["Skill"])
+app.include_router(categories.router, prefix="/api/v1/categories", tags=["分类"])
 
 
 # ✅ Swagger UI 支持 Bearer Token 鉴权

@@ -7,6 +7,9 @@ import AdminGuard from './router/AdminGuard'
 import LoginPage from './pages/Login'
 import RegisterPage from './pages/Register'
 import HomePage from './pages/user/Home'
+import SkillDetailPage from './pages/user/SkillDetail'
+import WorkspacePage from './pages/user/Workspace'
+import SkillFormPage from './pages/user/SkillForm'
 import DashboardPage from './pages/admin/Dashboard'
 
 const PlaceholderPage: React.FC<{ title: string }> = ({ title }) => (
@@ -23,9 +26,11 @@ const App: React.FC = () => {
       {/* C端 - UserLayout */}
       <Route path="/" element={<UserLayout />}>
         <Route index element={<HomePage />} />
-        <Route path="skills/:id" element={<PlaceholderPage title="Skill 详情" />} />
+        <Route path="skills/:id" element={<SkillDetailPage />} />
         <Route element={<UserGuard />}>
-          <Route path="workspace" element={<PlaceholderPage title="我的工作台" />} />
+          <Route path="workspace" element={<WorkspacePage />} />
+          <Route path="workspace/skills/create" element={<SkillFormPage />} />
+          <Route path="workspace/skills/:id/edit" element={<SkillFormPage />} />
         </Route>
       </Route>
 
