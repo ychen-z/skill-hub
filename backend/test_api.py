@@ -161,12 +161,12 @@ class TestAuthLogin:
         assert resp.status_code == 401
 
     def test_login_missing_fields(self):
-        """测试 6: 登录缺少必填参数 → 422"""
+        """测试 6: 登录缺少必填参数 → 400（全局异常处理器统一返回）"""
         resp = client.post("/api/v1/auth/login", json={})
-        assert resp.status_code == 422
+        assert resp.status_code == 400
 
         resp2 = client.post("/api/v1/auth/login", json={"username": "testuser"})
-        assert resp2.status_code == 422
+        assert resp2.status_code == 400
 
 
 class TestAuthProtected:
@@ -657,3 +657,52 @@ class TestConcurrencySafety:
         data = resp.json()["data"]
         assert data["avg_rating"] == 2.0
         assert data["rating_count"] == 1
+
+
+# ==================== 安全相关测试 ====================
+
+class TestSecurity:
+    """P0 安全修复验证"""
+
+    def test_security_headers_present(self):
+        """5.1 验证 API 响应包含全部安全头"""
+        register_user()
+        resp = client.post("/api/v1/auth/login", json={
+            "username": "testuser", "password": "test123"
+        })
+        assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+        assert resp.headers.get("X-Frame-Options") == "DENY"
+        assert resp.headers.get("X-XSS-Protection") == "1; mode=block"
+        assert "default-src 'self'" in resp.headers.get("Content-Security-Policy", "")
+        assert resp.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+
+    def test_security_headers_on_get(self):
+        """GET 请求同样包含安全头"""
+        resp = client.get("/api/v1/categories")
+        assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+        assert resp.headers.get("X-Frame-Options") == "DENY"
+
+    def test_hsts_not_in_dev(self):
+        """开发环境不包含 HSTS"""
+        resp = client.get("/api/v1/categories")
+        assert "Strict-Transport-Security" not in resp.headers
+
+    def test_validation_error_returns_400(self):
+        """5.2 验证 RequestValidationError 返回 400 统一格式"""
+        # 发送缺少必填字段的请求体触发校验错误
+        resp = client.post("/api/v1/auth/register", json={})
+        assert resp.status_code == 400
+        body = resp.json()
+        assert body["success"] is False
+        assert body["error"] == "请求参数无效"
+
+    def test_validation_error_no_detail_leak(self):
+        """校验错误不暴露 Pydantic 详细信息"""
+        resp = client.post("/api/v1/auth/login", json={"username": 123})
+        assert resp.status_code == 400
+        body = resp.json()
+        assert "success" in body
+        assert "error" in body
+        # 不应包含 pydantic 字段级错误详情
+        assert "detail" not in body
+        assert "msg" not in body
