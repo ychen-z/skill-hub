@@ -55,23 +55,47 @@
 ### 前置条件
 
 - Python 3.10+
-- Node.js 18+
+- Node.js 20+
 - MySQL 8.0+（确保 MySQL 服务已启动）
 
-### 方式一：一键启动
+### 方式一：Docker 部署（推荐）
+
+```bash
+# 1. 创建环境变量文件（仅首次）
+cp .env.example .env
+# 编辑 .env，设置 MYSQL_ROOT_PASSWORD、SECRET_KEY 等
+
+# 2. 一键启动（MySQL + 后端 + 前端构建）
+docker compose up --build -d
+
+# 3. 访问
+# 前端页面：http://localhost:8000
+# API 文档：http://localhost:8000/docs
+
+# 常用命令
+docker compose logs -f app   # 查看应用日志
+docker compose down          # 停止服务
+docker compose down -v       # 停止并清除数据
+```
+
+> ⚠️ 注意：Docker MySQL 使用 3306 端口，如本地已有 MySQL 运行请先停止，或修改 `docker-compose.yml` 端口映射。
+
+### 方式二：一键启动（开发模式）
 
 ```bash
 bash start.sh
+# 后端：http://localhost:8000
+# 前端：http://localhost:5173（Vite 开发服务器，支持 HMR）
 ```
 
-### 方式二：分别启动
+### 方式三：分别启动（开发模式）
 
 **后端**
 
 ```bash
 cd backend
 pip install -r requirements.txt
-cp .env.example .env        # 按需修改数据库配置
+cp .env.example .env         # ⚠️ 必须配置 DATABASE_URL 和 SECRET_KEY
 python init_db.py            # 自动建库 + 建表 + 种子数据
 python main.py               # http://localhost:8000
 ```
@@ -84,18 +108,11 @@ npm install
 npm run dev                  # http://localhost:5173
 ```
 
-### 生产构建
+### 方式四：生产构建（无 Docker）
 
 ```bash
 bash build.sh                # 构建前端 + 初始化数据库
 cd backend && python main.py # FastAPI 托管前端静态文件 → http://localhost:8000
-```
-
-### Docker 部署
-
-```bash
-docker-compose up --build    # 一键启动（MySQL + 后端 + 前端构建）
-# 访问 http://localhost:8000
 ```
 
 ## 📡 API 接口一览
@@ -111,16 +128,17 @@ docker-compose up --build    # 一键启动（MySQL + 后端 + 前端构建）
 
 ### Skill 模块 `/api/v1/skills`
 
-| 方法 | 路径                          | 说明                                   | 认证 |
-| ---- | ----------------------------- | -------------------------------------- | ---- |
-| GET  | `/api/v1/skills`              | 市场 Skill 列表（筛选/搜索/排序/分页） | ❌   |
-| GET  | `/api/v1/skills/{id}`         | Skill 详情                             | ❌   |
-| POST | `/api/v1/skills`              | 创建 Skill（草稿）                     | ✅   |
-| PUT  | `/api/v1/skills/{id}`         | 编辑 Skill（作者/管理员）              | ✅   |
-| POST | `/api/v1/skills/{id}/submit`  | 提交上架申请                           | ✅   |
-| POST | `/api/v1/skills/{id}/install` | 安装 Skill                             | ✅   |
-| GET  | `/api/v1/skills/my/published` | 我发布的 Skill                         | ✅   |
-| GET  | `/api/v1/skills/my/installed` | 我安装的 Skill                         | ✅   |
+| 方法 | 路径                              | 说明                                   | 认证 |
+| ---- | --------------------------------- | -------------------------------------- | ---- |
+| GET  | `/api/v1/skills`                  | 市场 Skill 列表（筛选/搜索/排序/分页） | ❌   |
+| GET  | `/api/v1/skills/{id}`             | Skill 详情                             | ❌   |
+| POST | `/api/v1/skills`                  | 创建 Skill（草稿）                     | ✅   |
+| PUT  | `/api/v1/skills/{id}`             | 编辑 Skill（作者/管理员）              | ✅   |
+| POST | `/api/v1/skills/{id}/submit`      | 提交上架申请                           | ✅   |
+| POST | `/api/v1/skills/{id}/install`     | 安装 Skill                             | ✅   |
+| GET  | `/api/v1/skills/my/published`     | 我发布的 Skill                         | ✅   |
+| GET  | `/api/v1/skills/my/installed`     | 我安装的 Skill（分页/排序/搜索）       | ✅   |
+| GET  | `/api/v1/skills/my/installed/ids` | 已安装 Skill ID 列表（轻量）           | ✅   |
 
 ### 版本模块 `/api/v1/skills/{id}/versions`
 
@@ -204,8 +222,11 @@ docker-compose up --build    # 一键启动（MySQL + 后端 + 前端构建）
 │   │   ├── types/           # TypeScript 类型
 │   │   └── utils/           # 工具函数
 │   └── package.json
-├── docker-compose.yml       # Docker 编排
-├── Dockerfile               # 后端镜像
+├── docs/
+│   └── SECURITY_STRATEGY.md # Web 安全策略文档
+├── docker-compose.yml       # Docker 编排（MySQL + App）
+├── Dockerfile               # 多阶段镜像（Node 20 + Python 3.11）
+├── .env.example             # 环境变量模板（不含真实密钥）
 ├── start.sh                 # 开发启动脚本
 ├── build.sh                 # 生产构建脚本
 └── DEVELOPMENT_PLAN.md      # 开发规划文档
@@ -224,7 +245,7 @@ pytest test_api.py -v
 
 - **测试框架**：pytest + FastAPI TestClient
 - **数据库**：SQLite 内存数据库（`StaticPool`），不依赖外部 MySQL
-- **测试用例**：37 个，覆盖 7 大模块
+- **测试用例**：51 个，覆盖 9 大模块
 
 | 模块       | 测试内容                                      | 数量 |
 | ---------- | --------------------------------------------- | ---- |
@@ -235,6 +256,34 @@ pytest test_api.py -v
 | 评价体系   | 安装前后评价、作者自评拦截、公开列表          | 5    |
 | 管理员     | 统计/审核通过/拒绝/下架/权限校验              | 5    |
 | 版本管理   | 创建版本(201) + 公开列表                      | 2    |
+| 并发安全   | 重复安装幂等、并发评分一致性、连接池验证      | 4    |
+| 接口优化   | 安装 ID 列表、分页/排序/搜索                  | 5    |
+| 安全防护   | 安全响应头、全局异常处理、校验错误格式        | 5    |
+
+## 🔒 安全配置
+
+### 环境变量
+
+| 变量           | 说明                                  | 是否必填                             |
+| -------------- | ------------------------------------- | ------------------------------------ |
+| `DATABASE_URL` | MySQL 连接字符串                      | ✅ 必填                              |
+| `SECRET_KEY`   | JWT 签名密钥（建议 64+ 字符随机串）   | ✅ 必填                              |
+| `CORS_ORIGINS` | 允许的前端域名，逗号分隔              | 可选（默认 `http://localhost:5173`） |
+| `ENVIRONMENT`  | 运行环境 `development` / `production` | 可选（默认 `development`）           |
+
+> 生成强密钥：`python -c "import secrets; print(secrets.token_urlsafe(64))"`
+
+### 安全特性
+
+- ✅ CORS 白名单（非 `*`）
+- ✅ HTTP 安全响应头（CSP、X-Frame-Options、HSTS 等）
+- ✅ 全局异常处理（不暴露堆栈信息）
+- ✅ bcrypt 密码哈希
+- ✅ JWT Bearer Token 认证
+- ✅ SQLAlchemy ORM 参数化查询（防 SQL 注入）
+- ✅ React 自动 XSS 转义
+- ✅ 行级锁保护并发评分一致性
+- 📄 详见 [`docs/SECURITY_STRATEGY.md`](docs/SECURITY_STRATEGY.md)
 
 ## 📌 版本记录
 
