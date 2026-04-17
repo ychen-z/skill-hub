@@ -41,8 +41,7 @@ def create_category(
     admin: User = Depends(require_admin),
 ):
     """创建分类（管理员）"""
-    existing = db.query(Category).filter(Category.name == body.name).first()
-    if existing:
+    if db.query(db.query(Category).filter(Category.name == body.name).exists()).scalar():
         raise HTTPException(status_code=400, detail="分类名称已存在")
 
     category = Category(

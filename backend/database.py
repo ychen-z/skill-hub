@@ -5,6 +5,8 @@ from config import settings
 
 engine = create_engine(
     settings.DATABASE_URL,
+    pool_size=20,
+    max_overflow=10,
     pool_pre_ping=True,
     pool_recycle=3600,
     echo=False,

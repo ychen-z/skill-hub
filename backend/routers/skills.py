@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from typing import Optional
 
 from database import get_db
@@ -304,19 +305,23 @@ def install_skill(
         installation = existing
     else:
         # 新安装 —— 创建记录并原子递增 install_count
-        installation = Installation(
-            user_id=current_user.id,
-            skill_id=id,
-            version_id=latest_version.id if latest_version else None,
-        )
-        db.add(installation)
-        db.execute(
-            Skill.__table__.update()
-            .where(Skill.__table__.c.id == id)
-            .values(install_count=Skill.install_count + 1)
-        )
-        db.commit()
-        db.refresh(installation)
+        try:
+            installation = Installation(
+                user_id=current_user.id,
+                skill_id=id,
+                version_id=latest_version.id if latest_version else None,
+            )
+            db.add(installation)
+            db.execute(
+                Skill.__table__.update()
+                .where(Skill.__table__.c.id == id)
+                .values(install_count=Skill.install_count + 1)
+            )
+            db.commit()
+            db.refresh(installation)
+        except IntegrityError:
+            db.rollback()
+            return {"success": True, "message": "已安装"}
 
     return {
         "success": True,
@@ -336,16 +341,20 @@ def install_skill(
 
 @router.get("/{skill_id}/versions")
 def list_versions(skill_id: int, db: Session = Depends(get_db)):
-    skill = db.query(Skill).filter(Skill.id == skill_id).first()
-    if not skill:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill 不存在")
-
     versions = (
         db.query(SkillVersion)
         .filter(SkillVersion.skill_id == skill_id)
         .order_by(SkillVersion.created_at.desc())
         .all()
     )
+
+    # 无版本时再校验 Skill 是否存在
+    if not versions:
+        exists = db.query(
+            db.query(Skill).filter(Skill.id == skill_id).exists()
+        ).scalar()
+        if not exists:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill 不存在")
 
     return {
         "success": True,

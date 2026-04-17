@@ -15,10 +15,6 @@ router = APIRouter()
 @router.get("/{skill_id}/reviews")
 def get_reviews(skill_id: int, db: Session = Depends(get_db)):
     """获取 Skill 评价列表（公开，按 created_at 降序）"""
-    skill = db.query(Skill).filter(Skill.id == skill_id).first()
-    if not skill:
-        raise HTTPException(status_code=404, detail="Skill 不存在")
-
     reviews = (
         db.query(Review)
         .options(joinedload(Review.user))
@@ -26,6 +22,14 @@ def get_reviews(skill_id: int, db: Session = Depends(get_db)):
         .order_by(Review.created_at.desc())
         .all()
     )
+
+    # 无评价时再校验 Skill 是否存在
+    if not reviews:
+        exists = db.query(
+            db.query(Skill).filter(Skill.id == skill_id).exists()
+        ).scalar()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Skill 不存在")
 
     result = []
     for r in reviews:
@@ -51,8 +55,8 @@ def submit_review(
     current_user: User = Depends(get_current_user),
 ):
     """提交/修改评价（UPSERT）：需认证 + 已安装校验 + 禁止自评"""
-    # 检查 Skill 存在
-    skill = db.query(Skill).filter(Skill.id == skill_id).first()
+    # 检查 Skill 存在（使用 FOR UPDATE 行级锁保护后续评分聚合）
+    skill = db.query(Skill).filter(Skill.id == skill_id).with_for_update().first()
     if not skill:
         raise HTTPException(status_code=404, detail="Skill 不存在")
 

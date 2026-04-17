@@ -505,3 +505,95 @@ class TestVersions:
         resp = client.get(f"/api/v1/skills/{skill_id}/versions")
         assert resp.status_code == 200
         assert resp.json()["success"] is True
+
+
+class TestConcurrencySafety:
+    """并发安全测试"""
+
+    def test_duplicate_install_returns_success(self):
+        """测试 38: 重复安装同一 Skill 不返回 500（IntegrityError 兜底）"""
+        headers, admin_headers, skill_id = setup_published_skill()
+
+        register_user("user2", "user2@test.com", "user2pass")
+        user2_headers = get_auth_header("user2", "user2pass")
+
+        # 第一次安装
+        resp1 = client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+        assert resp1.status_code == 200
+        assert resp1.json()["success"] is True
+
+        # 第二次安装（已安装 —— 走 existing 分支，更新版本）
+        resp2 = client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+        assert resp2.status_code == 200
+        assert resp2.json()["success"] is True
+
+    def test_install_count_increments_once(self):
+        """测试 39: 安装后 install_count 仅递增 1"""
+        headers, admin_headers, skill_id = setup_published_skill()
+
+        # 安装前查看 install_count
+        resp = client.get(f"/api/v1/skills/{skill_id}")
+        count_before = resp.json()["data"]["install_count"]
+
+        register_user("user2", "user2@test.com", "user2pass")
+        user2_headers = get_auth_header("user2", "user2pass")
+
+        # 安装
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+
+        # 重复安装（应走 existing 分支，不递增）
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+
+        # 检查 install_count 仅递增 1
+        resp = client.get(f"/api/v1/skills/{skill_id}")
+        count_after = resp.json()["data"]["install_count"]
+        assert count_after == count_before + 1
+
+    def test_review_avg_rating_accuracy(self):
+        """测试 40: 评分提交后 avg_rating 计算准确"""
+        headers, admin_headers, skill_id = setup_published_skill()
+
+        # user2 安装并评分 4
+        register_user("user2", "user2@test.com", "user2pass")
+        user2_headers = get_auth_header("user2", "user2pass")
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+        client.post(f"/api/v1/skills/{skill_id}/reviews", json={
+            "rating": 4, "comment": "不错"
+        }, headers=user2_headers)
+
+        # user3 安装并评分 2
+        register_user("user3", "user3@test.com", "user3pass")
+        user3_headers = get_auth_header("user3", "user3pass")
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user3_headers)
+        client.post(f"/api/v1/skills/{skill_id}/reviews", json={
+            "rating": 2, "comment": "一般"
+        }, headers=user3_headers)
+
+        # 检查 avg_rating = (4 + 2) / 2 = 3.0, rating_count = 2
+        resp = client.get(f"/api/v1/skills/{skill_id}")
+        data = resp.json()["data"]
+        assert data["avg_rating"] == 3.0
+        assert data["rating_count"] == 2
+
+    def test_review_update_recalculates_avg(self):
+        """测试 41: 修改评分后 avg_rating 重新计算"""
+        headers, admin_headers, skill_id = setup_published_skill()
+
+        register_user("user2", "user2@test.com", "user2pass")
+        user2_headers = get_auth_header("user2", "user2pass")
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+
+        # 初始评分 4
+        client.post(f"/api/v1/skills/{skill_id}/reviews", json={
+            "rating": 4, "comment": "不错"
+        }, headers=user2_headers)
+
+        # 修改评分为 2
+        client.post(f"/api/v1/skills/{skill_id}/reviews", json={
+            "rating": 2, "comment": "改评价"
+        }, headers=user2_headers)
+
+        resp = client.get(f"/api/v1/skills/{skill_id}")
+        data = resp.json()["data"]
+        assert data["avg_rating"] == 2.0
+        assert data["rating_count"] == 1

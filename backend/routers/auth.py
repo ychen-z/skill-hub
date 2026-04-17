@@ -20,13 +20,13 @@ router = APIRouter()
 def register(user_data: UserCreate, db: Session = Depends(get_db)):
     """用户注册"""
     # 检查用户名是否已存在
-    if db.query(User).filter(User.username == user_data.username).first():
+    if db.query(db.query(User).filter(User.username == user_data.username).exists()).scalar():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="用户名已存在",
         )
     # 检查邮箱是否已存在
-    if db.query(User).filter(User.email == user_data.email).first():
+    if db.query(db.query(User).filter(User.email == user_data.email).exists()).scalar():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="邮箱已存在",
