@@ -158,8 +158,8 @@ docker-compose up --build    # 一键启动（MySQL + 后端 + 前端构建）
 
 ### API 文档
 
-- Swagger UI：http://localhost:8000/docs
-- ReDoc：http://localhost:8000/redoc
+- Swagger UI：<http://localhost:8000/docs>
+- ReDoc：<http://localhost:8000/redoc>
 - 点击 Authorize → 输入登录返回的 Bearer Token 可测试认证接口
 
 ## 🗄️ 数据库设计
@@ -210,6 +210,31 @@ docker-compose up --build    # 一键启动（MySQL + 后端 + 前端构建）
 ├── build.sh                 # 生产构建脚本
 └── DEVELOPMENT_PLAN.md      # 开发规划文档
 ```
+
+## 🧪 单元测试
+
+### 运行方式
+
+```bash
+cd backend
+pytest test_api.py -v
+```
+
+### 测试说明
+
+- **测试框架**：pytest + FastAPI TestClient
+- **数据库**：SQLite 内存数据库（`StaticPool`），不依赖外部 MySQL
+- **测试用例**：37 个，覆盖 7 大模块
+
+| 模块       | 测试内容                                      | 数量 |
+| ---------- | --------------------------------------------- | ---- |
+| 认证-登录  | 注册成功/重复、登录成功/失败/缺参             | 6    |
+| 认证-鉴权  | 无Token/无效Token访问受保护接口、更新个人信息 | 6    |
+| Skill 管理 | 创建(201)/列表/详情/404/安装/工作台           | 10   |
+| 分类管理   | CRUD 全流程 + 删除保护 + 权限校验             | 3    |
+| 评价体系   | 安装前后评价、作者自评拦截、公开列表          | 5    |
+| 管理员     | 统计/审核通过/拒绝/下架/权限校验              | 5    |
+| 版本管理   | 创建版本(201) + 公开列表                      | 2    |
 
 ## 📌 版本记录
 
