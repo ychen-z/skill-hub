@@ -66,19 +66,41 @@ def my_published_skills(
 
 @router.get("/my/installed")
 def my_installed_skills(
+    page: int = Query(1, ge=1, description="页码"),
+    page_size: int = Query(20, ge=1, le=100, description="每页条数"),
+    sort: Optional[str] = Query("newest", description="排序方式: newest / rating / name"),
+    keyword: Optional[str] = Query(None, description="搜索关键词"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    installations = (
+    query = (
         db.query(Installation)
         .options(
             selectinload(Installation.skill).selectinload(Skill.author),
             selectinload(Installation.skill).selectinload(Skill.category),
             selectinload(Installation.version),
         )
+        .join(Skill, Installation.skill_id == Skill.id)
         .filter(Installation.user_id == current_user.id)
-        .all()
     )
+
+    # 关键词搜索
+    if keyword:
+        like_pattern = f"%{keyword}%"
+        query = query.filter(
+            or_(Skill.name.like(like_pattern), Skill.description.like(like_pattern))
+        )
+
+    # 排序
+    if sort == "rating":
+        query = query.order_by(Skill.avg_rating.desc())
+    elif sort == "name":
+        query = query.order_by(Skill.name.asc())
+    else:  # newest (default)
+        query = query.order_by(Installation.created_at.desc())
+
+    total = query.count()
+    installations = query.offset((page - 1) * page_size).limit(page_size).all()
 
     result = []
     for inst in installations:
@@ -89,7 +111,30 @@ def my_installed_skills(
         item["installed_at"] = inst.created_at.isoformat() if inst.created_at else None
         result.append(item)
 
-    return {"success": True, "data": result}
+    return {
+        "success": True,
+        "data": {
+            "list": result,
+            "total": total,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# 8b. GET /my/installed/ids — 已安装 Skill ID 列表（轻量，需要登录）
+# ---------------------------------------------------------------------------
+
+@router.get("/my/installed/ids")
+def my_installed_skill_ids(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ids = (
+        db.query(Installation.skill_id)
+        .filter(Installation.user_id == current_user.id)
+        .all()
+    )
+    return {"success": True, "data": [row[0] for row in ids]}
 
 
 # ---------------------------------------------------------------------------

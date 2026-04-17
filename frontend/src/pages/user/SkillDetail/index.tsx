@@ -26,7 +26,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import { useRequest } from 'ahooks'
-import { getSkillDetail, getVersions, installSkill, getMyInstalled } from '../../../api/skills'
+import { getSkillDetail, getVersions, installSkill, getMyInstalledIds } from '../../../api/skills'
 import { getReviews, submitReview } from '../../../api/reviews'
 import { isLoggedIn, getUser } from '../../../utils/auth'
 import type { Skill, SkillVersion, ApiResponse } from '../../../types'
@@ -80,9 +80,12 @@ const SkillDetailPage: React.FC = () => {
     ready: !!skillId,
   })
 
-  const { data: installedData, refresh: refreshInstalled } = useRequest(() => getMyInstalled(), {
-    ready: isLoggedIn(),
-  })
+  const { data: installedIdsData, refresh: refreshInstalledIds } = useRequest(
+    () => getMyInstalledIds(),
+    {
+      ready: isLoggedIn(),
+    }
+  )
 
   const { data: reviewsData, refresh: refreshReviews } = useRequest(() => getReviews(skillId), {
     ready: !!skillId,
@@ -93,7 +96,7 @@ const SkillDetailPage: React.FC = () => {
     onSuccess: () => {
       message.success('安装成功')
       refreshDetail()
-      refreshInstalled()
+      refreshInstalledIds()
     },
     onError: (err) => {
       const msg =
@@ -124,9 +127,8 @@ const SkillDetailPage: React.FC = () => {
   const skill: Skill | undefined = (detailData?.data as ApiResponse<Skill>)?.data
   const versions: SkillVersion[] = (versionsData?.data as ApiResponse<SkillVersion[]>)?.data ?? []
 
-  const installedSkills: { id: number }[] =
-    (installedData?.data as ApiResponse<{ id: number }[]>)?.data ?? []
-  const isInstalled = installedSkills.some((item) => item.id === skillId)
+  const installedIds: number[] = (installedIdsData?.data as ApiResponse<number[]>)?.data ?? []
+  const isInstalled = installedIds.includes(skillId)
 
   const reviews: ReviewItem[] = (reviewsData?.data as ApiResponse<ReviewItem[]>)?.data ?? []
 

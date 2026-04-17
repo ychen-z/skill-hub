@@ -14,16 +14,12 @@ import {
   Modal,
   Form,
   Input,
+  Pagination,
   message,
 } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useRequest } from 'ahooks'
-import {
-  getMyPublished,
-  getMyInstalled,
-  submitSkill,
-  createVersion,
-} from '../../../api/skills'
+import { getMyPublished, getMyInstalled, submitSkill, createVersion } from '../../../api/skills'
 import type { Skill, ApiResponse } from '../../../types'
 
 const { Text, Title } = Typography
@@ -53,16 +49,24 @@ const statusMap: Record<string, { color: string; label: string }> = {
 
 interface InstalledItem {
   id: number
-  skill_id: number
-  skill_name?: string
-  skill_description?: string
+  name?: string
+  description?: string
   current_version?: string
+  installation_id?: number
+  installed_version?: string
+  installed_at?: string
+  avg_rating?: number
+  install_count?: number
+  author_name?: string
+  category_name?: string
 }
 
 const WorkspacePage: React.FC = () => {
   const navigate = useNavigate()
   const [versionModalVisible, setVersionModalVisible] = useState(false)
   const [selectedSkillId, setSelectedSkillId] = useState<number | null>(null)
+  const [installedPage, setInstalledPage] = useState(1)
+  const [installedPageSize] = useState(20)
   const [form] = Form.useForm<{ version: string; changelog: string }>()
 
   // My published skills
@@ -72,30 +76,31 @@ const WorkspacePage: React.FC = () => {
     refresh: refreshPublished,
   } = useRequest(() => getMyPublished())
 
-  // My installed skills
-  const { data: installedData, loading: installedLoading } = useRequest(() =>
-    getMyInstalled(),
+  // My installed skills (with pagination)
+  const { data: installedData, loading: installedLoading } = useRequest(
+    () => getMyInstalled({ page: installedPage, page_size: installedPageSize }),
+    { refreshDeps: [installedPage, installedPageSize] }
   )
 
-  const publishedSkills: Skill[] =
-    (publishedData?.data as ApiResponse<Skill[]>)?.data ?? []
-  const installedItems: InstalledItem[] =
-    (installedData?.data as ApiResponse<InstalledItem[]>)?.data ?? []
+  const publishedSkills: Skill[] = (publishedData?.data as ApiResponse<Skill[]>)?.data ?? []
+
+  const installedResult = (
+    installedData?.data as ApiResponse<{ list: InstalledItem[]; total: number }>
+  )?.data
+  const installedItems: InstalledItem[] = installedResult?.list ?? []
+  const installedTotal: number = installedResult?.total ?? 0
 
   // Submit skill for review
-  const { run: doSubmit, loading: submitLoading } = useRequest(
-    (id: number) => submitSkill(id),
-    {
-      manual: true,
-      onSuccess: () => {
-        message.success('已提交审核')
-        refreshPublished()
-      },
-      onError: () => {
-        message.error('提交失败')
-      },
+  const { run: doSubmit, loading: submitLoading } = useRequest((id: number) => submitSkill(id), {
+    manual: true,
+    onSuccess: () => {
+      message.success('已提交审核')
+      refreshPublished()
     },
-  )
+    onError: () => {
+      message.error('提交失败')
+    },
+  })
 
   // Create version
   const { run: doCreateVersion, loading: createVersionLoading } = useRequest(
@@ -112,7 +117,7 @@ const WorkspacePage: React.FC = () => {
       onError: () => {
         message.error('版本发布失败')
       },
-    },
+    }
   )
 
   const openVersionModal = (skillId: number) => {
@@ -152,34 +157,26 @@ const WorkspacePage: React.FC = () => {
             ) : (
               <Row gutter={[16, 16]}>
                 {publishedSkills.map((skill) => {
-                  const statusInfo =
-                    statusMap[skill.status] ?? {
-                      color: 'default',
-                      label: skill.status,
-                    }
+                  const statusInfo = statusMap[skill.status] ?? {
+                    color: 'default',
+                    label: skill.status,
+                  }
                   return (
                     <Col xs={24} sm={12} lg={8} key={skill.id}>
                       <Card style={cardStyle}>
-                        <Space
-                          align="center"
-                          style={{ marginBottom: 8, width: '100%' }}
-                        >
+                        <Space align="center" style={{ marginBottom: 8, width: '100%' }}>
                           <Title level={5} style={{ marginBottom: 0 }}>
                             {skill.name}
                           </Title>
                           <Tag color={statusInfo.color}>{statusInfo.label}</Tag>
                         </Space>
                         <div style={descStyle}>
-                          <Text type="secondary">
-                            {skill.description || '暂无描述'}
-                          </Text>
+                          <Text type="secondary">{skill.description || '暂无描述'}</Text>
                         </div>
                         <Space wrap>
                           <Button
                             size="small"
-                            onClick={() =>
-                              navigate(`/workspace/skills/${skill.id}/edit`)
-                            }
+                            onClick={() => navigate(`/workspace/skills/${skill.id}/edit`)}
                           >
                             编辑
                           </Button>
@@ -193,12 +190,8 @@ const WorkspacePage: React.FC = () => {
                               提交上架
                             </Button>
                           )}
-                          {(skill.status === 'published' ||
-                            skill.status === 'pending') && (
-                            <Button
-                              size="small"
-                              onClick={() => openVersionModal(skill.id)}
-                            >
+                          {(skill.status === 'published' || skill.status === 'pending') && (
+                            <Button size="small" onClick={() => openVersionModal(skill.id)}>
                               发布版本
                             </Button>
                           )}
@@ -221,31 +214,50 @@ const WorkspacePage: React.FC = () => {
           {installedItems.length === 0 && !installedLoading ? (
             <Empty description="还没有安装任何 Skill" />
           ) : (
-            <Row gutter={[16, 16]}>
-              {installedItems.map((item) => (
-                <Col xs={24} sm={12} lg={8} key={item.id}>
-                  <Card
-                    hoverable
-                    style={cardStyle}
-                    onClick={() => navigate(`/skills/${item.skill_id}`)}
-                  >
-                    <Title level={5} style={{ marginBottom: 8 }}>
-                      {item.skill_name ?? `Skill #${item.skill_id}`}
-                    </Title>
-                    <div style={descStyle}>
-                      <Text type="secondary">
-                        {item.skill_description || '暂无描述'}
-                      </Text>
-                    </div>
-                    {item.current_version && (
-                      <Text type="secondary" style={{ fontSize: 13 }}>
-                        v{item.current_version}
-                      </Text>
-                    )}
-                  </Card>
-                </Col>
-              ))}
-            </Row>
+            <>
+              <Row gutter={[16, 16]}>
+                {installedItems.map((item) => (
+                  <Col xs={24} sm={12} lg={8} key={item.id}>
+                    <Card
+                      hoverable
+                      style={cardStyle}
+                      onClick={() => navigate(`/skills/${item.id}`)}
+                    >
+                      <Title level={5} style={{ marginBottom: 8 }}>
+                        {item.name ?? `Skill #${item.id}`}
+                      </Title>
+                      <div style={descStyle}>
+                        <Text type="secondary">{item.description || '暂无描述'}</Text>
+                      </div>
+                      <Space>
+                        {item.current_version && (
+                          <Text type="secondary" style={{ fontSize: 13 }}>
+                            v{item.current_version}
+                          </Text>
+                        )}
+                        {item.author_name && (
+                          <Text type="secondary" style={{ fontSize: 13 }}>
+                            by {item.author_name}
+                          </Text>
+                        )}
+                      </Space>
+                    </Card>
+                  </Col>
+                ))}
+              </Row>
+              {installedTotal > installedPageSize && (
+                <div style={{ textAlign: 'center', marginTop: 24 }}>
+                  <Pagination
+                    current={installedPage}
+                    pageSize={installedPageSize}
+                    total={installedTotal}
+                    onChange={(page) => setInstalledPage(page)}
+                    showSizeChanger={false}
+                    showTotal={(total) => `共 ${total} 个`}
+                  />
+                </div>
+              )}
+            </>
           )}
         </Spin>
       ),

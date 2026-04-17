@@ -292,7 +292,7 @@ class TestSkills:
         assert len(resp.json()["data"]) == 1
 
     def test_my_installed(self):
-        """测试 22: 已登录查看我安装的 Skill 列表"""
+        """测试 22: 已登录查看我安装的 Skill 列表（分页结构）"""
         headers, admin_headers, skill_id = setup_published_skill()
 
         # 用另一个用户安装
@@ -302,7 +302,9 @@ class TestSkills:
 
         resp = client.get("/api/v1/skills/my/installed", headers=user2_headers)
         assert resp.status_code == 200
-        assert len(resp.json()["data"]) == 1
+        data = resp.json()["data"]
+        assert data["total"] == 1
+        assert len(data["list"]) == 1
 
 
 class TestCategories:
@@ -574,6 +576,64 @@ class TestConcurrencySafety:
         data = resp.json()["data"]
         assert data["avg_rating"] == 3.0
         assert data["rating_count"] == 2
+
+    def test_installed_ids_returns_list(self):
+        """测试 42: /my/installed/ids 返回已安装 Skill ID 列表"""
+        headers, admin_headers, skill_id = setup_published_skill()
+
+        register_user("user2", "user2@test.com", "user2pass")
+        user2_headers = get_auth_header("user2", "user2pass")
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+
+        resp = client.get("/api/v1/skills/my/installed/ids", headers=user2_headers)
+        assert resp.status_code == 200
+        assert skill_id in resp.json()["data"]
+
+    def test_installed_ids_empty(self):
+        """测试 43: 无安装记录返回空数组"""
+        register_user()
+        headers = get_auth_header()
+
+        resp = client.get("/api/v1/skills/my/installed/ids", headers=headers)
+        assert resp.status_code == 200
+        assert resp.json()["data"] == []
+
+    def test_installed_ids_no_token(self):
+        """测试 44: 未携带 Token 访问 /my/installed/ids → 403"""
+        resp = client.get("/api/v1/skills/my/installed/ids")
+        assert resp.status_code == 403
+
+    def test_installed_list_pagination(self):
+        """测试 45: 安装列表分页参数"""
+        headers, admin_headers, skill_id = setup_published_skill()
+
+        register_user("user2", "user2@test.com", "user2pass")
+        user2_headers = get_auth_header("user2", "user2pass")
+        client.post(f"/api/v1/skills/{skill_id}/install", headers=user2_headers)
+
+        # page_size=1 应只返回 1 条
+        resp = client.get("/api/v1/skills/my/installed?page=1&page_size=1", headers=user2_headers)
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert data["total"] == 1
+        assert len(data["list"]) == 1
+
+        # page=2 应返回空
+        resp = client.get("/api/v1/skills/my/installed?page=2&page_size=1", headers=user2_headers)
+        data = resp.json()["data"]
+        assert data["total"] == 1
+        assert len(data["list"]) == 0
+
+    def test_installed_list_empty(self):
+        """测试 46: 无安装记录返回空分页"""
+        register_user()
+        headers = get_auth_header()
+
+        resp = client.get("/api/v1/skills/my/installed", headers=headers)
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert data["total"] == 0
+        assert data["list"] == []
 
     def test_review_update_recalculates_avg(self):
         """测试 41: 修改评分后 avg_rating 重新计算"""

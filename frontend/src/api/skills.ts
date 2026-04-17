@@ -22,13 +22,16 @@ export const createSkill = (data: {
 }) => request.post('/v1/skills', data)
 
 // Update skill - auth
-export const updateSkill = (id: number, data: {
-  name?: string
-  description?: string
-  category_id?: number
-  repo_url?: string
-  doc_url?: string
-}) => request.put(`/v1/skills/${id}`, data)
+export const updateSkill = (
+  id: number,
+  data: {
+    name?: string
+    description?: string
+    category_id?: number
+    repo_url?: string
+    doc_url?: string
+  }
+) => request.put(`/v1/skills/${id}`, data)
 
 // Submit for review - auth
 export const submitSkill = (id: number) => request.post(`/v1/skills/${id}/submit`)
@@ -39,8 +42,16 @@ export const installSkill = (id: number) => request.post(`/v1/skills/${id}/insta
 // My published skills - auth
 export const getMyPublished = () => request.get('/v1/skills/my/published')
 
-// My installed skills - auth
-export const getMyInstalled = () => request.get('/v1/skills/my/installed')
+// My installed skills - auth (with pagination/sort/search)
+export const getMyInstalled = (params?: {
+  page?: number
+  page_size?: number
+  sort?: string
+  keyword?: string
+}) => request.get('/v1/skills/my/installed', { params })
+
+// My installed skill IDs - auth (lightweight)
+export const getMyInstalledIds = () => request.get('/v1/skills/my/installed/ids')
 
 // Get versions - public
 export const getVersions = (skillId: number) => request.get(`/v1/skills/${skillId}/versions`)

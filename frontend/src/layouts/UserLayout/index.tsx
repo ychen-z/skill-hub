@@ -113,7 +113,7 @@ const UserLayout: React.FC = () => {
           fontSize: 14,
         }}
       >
-        SkillsOps © 2024
+        SkillsOps © 2026
       </footer>
     </div>
   )
