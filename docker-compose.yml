@@ -1,22 +1,43 @@
+version: "3.8"
+
 services:
   mysql:
     image: mysql:8.0
     container_name: skillsops-mysql
+    restart: unless-stopped
     environment:
-      # 示例密码仅用于模版演示，请在自己的实现方案中考虑安全设计
-      MYSQL_ROOT_PASSWORD: **********
-      MYSQL_DATABASE: skillsops_db
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: skillsops
       MYSQL_CHARSET: utf8mb4
-      MYSQL_COLLATION: utf8mb4_general_ci
     ports:
       - "3306:3306"
     volumes:
-      - skillsops-mysql-data:/var/lib/mysql
+      - mysql_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: skillsops-app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: mysql+pymysql://root:root123@mysql:3306/skillsops?charset=utf8mb4
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: root123
+      DB_NAME: skillsops
+      JWT_SECRET_KEY: skillsops-docker-secret-key-2024
+    depends_on:
+      mysql:
+        condition: service_healthy
 
 volumes:
-  skillsops-mysql-data:
+  mysql_data:

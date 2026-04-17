@@ -1,11 +1,11 @@
-"""认证路由：注册 / 登录 / 获取当前用户"""
+"""认证路由：注册 / 登录 / 获取当前用户 / 更新个人信息"""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from database import get_db
 from models import User
-from schemas import UserCreate, UserLogin, UserResponse
+from schemas import UserCreate, UserLogin, UserResponse, UserUpdate
 from auth import (
     get_password_hash,
     verify_password,
@@ -102,4 +102,32 @@ def get_me(current_user: User = Depends(get_current_user)):
             "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
             "updated_at": current_user.updated_at.isoformat() if current_user.updated_at else None,
         },
+    }
+
+
+@router.put("/me")
+def update_me(
+    body: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """更新当前用户个人信息"""
+    if body.email is not None and body.email != current_user.email:
+        if db.query(User).filter(User.email == body.email).first():
+            raise HTTPException(status_code=400, detail="邮箱已被使用")
+        current_user.email = body.email
+    if body.avatar is not None:
+        current_user.avatar = body.avatar
+    db.commit()
+    db.refresh(current_user)
+    return {
+        "success": True,
+        "data": {
+            "id": current_user.id,
+            "username": current_user.username,
+            "email": current_user.email,
+            "role": current_user.role,
+            "avatar": current_user.avatar,
+        },
+        "message": "更新成功",
     }

@@ -47,6 +47,11 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class UserUpdate(BaseModel):
+    email: Optional[str] = Field(None, max_length=100, description="邮箱")
+    avatar: Optional[str] = Field(None, max_length=255, description="头像 URL")
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
