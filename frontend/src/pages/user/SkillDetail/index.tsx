@@ -83,7 +83,7 @@ const SkillDetailPage: React.FC = () => {
     ready: !!skillId,
   })
 
-  const { data: installedData } = useRequest(() => getMyInstalled(), {
+  const { data: installedData, refresh: refreshInstalled } = useRequest(() => getMyInstalled(), {
     ready: isLoggedIn(),
   })
 
@@ -96,6 +96,7 @@ const SkillDetailPage: React.FC = () => {
     onSuccess: () => {
       message.success('安装成功')
       refreshDetail()
+      refreshInstalled()
     },
     onError: (err) => {
       const msg =
