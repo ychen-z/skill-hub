@@ -15,3 +15,11 @@ Thumbs.db
 # Env
 .env
 *.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Build
+frontend/dist/
