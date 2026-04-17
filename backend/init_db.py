@@ -20,6 +20,9 @@ def ensure_database_exists(database_url: str) -> None:
     if not match:
         return
     user, password, host, port, dbname = match.groups()
+    # 防御性校验：仅允许字母、数字、下划线，防止 SQL 注入
+    if not re.match(r"^[a-zA-Z0-9_]+$", dbname):
+        raise ValueError(f"Invalid database name: {dbname}")
     port = int(port) if port else 3306
     conn = pymysql.connect(
         host=host, port=port, user=user, password=password, charset="utf8mb4"
